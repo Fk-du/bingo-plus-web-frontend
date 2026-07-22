@@ -20,7 +20,7 @@ import { MOCK_GAMES, MOCK_PROMOTIONS } from '@/lib/mockData';
 import { formatCurrency, getTimeOfDayGreeting, cn } from '@/lib/utils';
 
 interface PlayerDashboardProps {
-  onJoinGame: (gameId: string) => void;
+  onJoinGame?: (gameId: string) => void;
 }
 
 const STATS = [
@@ -38,6 +38,7 @@ const fadeUp = {
 
 export default function PlayerDashboard({ onJoinGame }: PlayerDashboardProps) {
   const navigate = useNavigate();
+  const joinGame = onJoinGame ?? ((gameId: string) => navigate(`/game/${gameId}`));
   const user = useAuthStore((s) => s.user);
   const balance = useWalletStore((s) => s.balance);
 
@@ -66,7 +67,7 @@ export default function PlayerDashboard({ onJoinGame }: PlayerDashboardProps) {
           <p className="text-3xl font-bold mb-4">{formatCurrency(balance)}</p>
           <div className="flex gap-3">
             <button
-              onClick={() => navigate('/wallet')}
+              onClick={() => navigate('/player/wallet')}
               className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-white/15 hover:bg-white/25 rounded-xl text-sm font-semibold transition-colors"
             >
               <Coins className="h-4 w-4" />
@@ -97,7 +98,7 @@ export default function PlayerDashboard({ onJoinGame }: PlayerDashboardProps) {
             <span className="text-xs font-medium text-slate-300">Join Game</span>
           </button>
           <button
-            onClick={() => navigate('/wallet')}
+            onClick={() => navigate('/player/wallet')}
             className="flex flex-col items-center gap-2 py-3.5 bg-slate-900 border border-slate-800 rounded-xl hover:border-slate-700 transition-colors"
           >
             <div className="p-2 rounded-lg bg-amber-500/10">
@@ -106,7 +107,7 @@ export default function PlayerDashboard({ onJoinGame }: PlayerDashboardProps) {
             <span className="text-xs font-medium text-slate-300">Buy Coins</span>
           </button>
           <button
-            onClick={() => navigate('/wallet')}
+            onClick={() => navigate('/player/wallet')}
             className="flex flex-col items-center gap-2 py-3.5 bg-slate-900 border border-slate-800 rounded-xl hover:border-slate-700 transition-colors"
           >
             <div className="p-2 rounded-lg bg-green-500/10">
@@ -154,7 +155,7 @@ export default function PlayerDashboard({ onJoinGame }: PlayerDashboardProps) {
                 </span>
               </div>
               <button
-                onClick={() => onJoinGame(game.id)}
+                onClick={() => joinGame(game.id)}
                 className="w-full py-2.5 bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-400 hover:to-orange-400 text-black text-sm font-bold rounded-xl transition-all"
               >
                 Join Game
@@ -215,7 +216,7 @@ export default function PlayerDashboard({ onJoinGame }: PlayerDashboardProps) {
       <div className="px-4 mt-8">
         <motion.div {...fadeUp} transition={{ duration: 0.35, delay: 0.35 }}>
           <button
-            onClick={() => navigate('/referrals')}
+            onClick={() => navigate('/player/referrals')}
             className="w-full flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-xl p-4 hover:border-purple-500/30 transition-colors"
           >
             <div className="p-2 rounded-lg bg-purple-500/10">

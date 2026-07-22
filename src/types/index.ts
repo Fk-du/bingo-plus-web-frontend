@@ -32,7 +32,6 @@ export interface User {
   isVerified: boolean;
   referralCode: string;
   referredBy?: string;
-  password?: string;
 }
 
 export interface BingoRoom {

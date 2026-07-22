@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
 import AppLayout from '@/components/layout/AppLayout';
@@ -63,9 +64,24 @@ function RootRedirect() {
   return <Navigate to="/login" replace />;
 }
 
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
 export default function App() {
   const setOffline = useUIStore((s) => s.setOffline);
   const setBottomNavVisible = useUIStore((s) => s.setBottomNavVisible);
+  const loadSession = useAuthStore((s) => s.loadSession);
+
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
 
   useEffect(() => {
     const handleOnline = () => setOffline(false);
@@ -90,11 +106,12 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <BrowserRouter>
-        <OfflineIndicator />
-        <Toaster position="top-center" richColors />
-        <Suspense fallback={<LoadingFallback />}>
-          <Routes>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <OfflineIndicator />
+          <Toaster position="top-center" richColors />
+          <Suspense fallback={<LoadingFallback />}>
+            <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
 
@@ -135,6 +152,7 @@ export default function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
+      </QueryClientProvider>
     </ErrorBoundary>
   );
 }

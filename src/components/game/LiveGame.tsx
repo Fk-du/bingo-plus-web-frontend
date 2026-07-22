@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Volume2, VolumeX, Star, Trophy, X, Send, Minus, Plus, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,12 +7,12 @@ import { useGameStore } from '@/stores/gameStore';
 import { BingoEngine75, checkWinningPattern } from '@/lib/bingoEngine';
 import { getBingoLetter, formatCurrency } from '@/lib/utils';
 import { MOCK_GAMES, MOCK_GAME_CHAT_MESSAGES } from '@/lib/mockData';
-import { BINGO_LETTERS } from '@/lib/constants';
+import { BINGO_LETTERS, BINGO_RANGES, BINGO_CALLS } from '@/lib/constants';
 import type { WinningPattern, GameChatMessage } from '@/types';
 
 interface LiveGameProps {
-  gameId: string;
-  onBack: () => void;
+  gameId?: string;
+  onBack?: () => void;
 }
 
 const EMOJIS = ['🎉', '🔥', '😢', '👑', '💰'] as const;
@@ -73,8 +74,8 @@ function speakNumber(num: number, muted: boolean) {
   if (muted || !window.speechSynthesis) return;
   const letter = getBingoLetter(num);
   const utter = new SpeechSynthesisUtterance(`${letter} ${num}`);
-  utter.rate = 0.85;
-  utter.pitch = 1.1;
+  utter.rate = 0.8;
+  utter.pitch = 1.0;
   window.speechSynthesis.speak(utter);
 }
 
@@ -117,8 +118,12 @@ function CircularTimer({ interval, elapsed }: { interval: number; elapsed: numbe
   );
 }
 
-export default function LiveGame({ gameId, onBack }: LiveGameProps) {
-  const { currentGame, playerCards, updateGameState, addCalledNumber, purchaseCard, toggleMark, autoMarkCard, submitClaim } = useGameStore();
+export default function LiveGame({ gameId: propGameId, onBack: propOnBack }: LiveGameProps) {
+  const { gameId: routeGameId } = useParams<{ gameId: string }>();
+  const navigate = useNavigate();
+  const gameId = propGameId ?? routeGameId ?? '';
+  const onBack = propOnBack ?? (() => navigate(-1));
+  const { currentGame, playerCards, setCurrentGame, updateGameState, addCalledNumber, purchaseCard, toggleMark, autoMarkCard, submitClaim } = useGameStore();
   const game = currentGame ?? MOCK_GAMES.find(g => g.id === gameId);
   const engineRef = useRef<BingoEngine75 | null>(null);
 
@@ -156,28 +161,30 @@ export default function LiveGame({ gameId, onBack }: LiveGameProps) {
     setChatMessages(msgs);
   }, [gameId]);
 
+  const initDone = useRef(false);
+
   useEffect(() => {
     initChat();
-    if (!engineRef.current) {
+    if (!initDone.current) {
+      initDone.current = true;
+      if (game && !currentGame) {
+        setCurrentGame(game);
+      }
       engineRef.current = new BingoEngine75();
+      if (gameData.state === 'IN_PROGRESS') {
+        setGamePhase('IN_PROGRESS');
+        setPurchased(true);
+      }
+      if (gameData.state === 'ENDED') {
+        setGamePhase('ENDED');
+      }
+      if (gameData.state === 'CLAIM_PENDING') {
+        setGamePhase('CLAIM_PENDING');
+        setPurchased(true);
+      }
     }
-    if (gameData.state === 'IN_PROGRESS' && gameData.calledNumbers.length > 0) {
-      gameData.calledNumbers.forEach((n, i) => {
-        if (i < gameData.calledNumbers.length - 1 && engineRef.current) {
-          engineRef.current.callNumber();
-        }
-      });
-      setGamePhase('IN_PROGRESS');
-      setPurchased(true);
-    }
-    if (gameData.state === 'ENDED') {
-      setGamePhase('ENDED');
-    }
-    if (gameData.state === 'CLAIM_PENDING') {
-      setGamePhase('CLAIM_PENDING');
-      setPurchased(true);
-    }
-  }, [gameData, gameId, initChat]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!purchased || gamePhase !== 'IN_PROGRESS' || !engineRef.current) return;
@@ -199,8 +206,8 @@ export default function LiveGame({ gameId, onBack }: LiveGameProps) {
           id: `sys_${Date.now()}`,
           gameId,
           userId: 'system',
-          userName: 'System',
-          message: `Number ${getBingoLetter(num)}-${num} called!`,
+          userName: 'Caller',
+          message: `${getBingoLetter(num)}-${num}`,
           type: 'SYSTEM',
           createdAt: new Date().toISOString(),
         },
@@ -248,7 +255,7 @@ export default function LiveGame({ gameId, onBack }: LiveGameProps) {
     toast.success(`${cardCount} card${cardCount > 1 ? 's' : ''} purchased!`);
     setChatMessages(prev => [
       ...prev,
-      { id: `sys_${Date.now()}`, gameId, userId: 'system', userName: 'System', message: 'Game started! Good luck everyone!', type: 'SYSTEM', createdAt: new Date().toISOString() },
+      { id: `sys_${Date.now()}`, gameId, userId: 'system', userName: 'Caller', message: 'Game on! Eyes down, good luck everyone!', type: 'SYSTEM', createdAt: new Date().toISOString() },
     ]);
   }
 
@@ -417,20 +424,24 @@ export default function LiveGame({ gameId, onBack }: LiveGameProps) {
             {gameData.currentBall && (
               <motion.div
                 key={gameData.currentBall}
-                initial={{ scale: 0.3, opacity: 0, rotate: -180 }}
-                animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                className="flex justify-center mb-2"
+                initial={{ scale: 0, y: -60, opacity: 0 }}
+                animate={{ scale: 1, y: 0, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+                className="flex justify-center"
               >
                 <div className="relative">
-                  <div className="w-20 h-20 md:w-24 md:h-24 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg shadow-amber-500/30">
+                  <motion.div
+                    animate={{ boxShadow: ['0 0 20px rgba(251,191,36,0.3)', '0 0 40px rgba(251,191,36,0.5)', '0 0 20px rgba(251,191,36,0.3)'] }}
+                    transition={{ repeat: Infinity, duration: 2 }}
+                    className="w-24 h-24 md:w-28 md:h-28 rounded-full bg-gradient-to-br from-amber-400 via-orange-400 to-amber-500 flex items-center justify-center shadow-2xl shadow-amber-500/40 border-2 border-amber-300/50"
+                  >
                     <div className="text-center">
-                      <p className="text-white text-[10px] font-bold">{getBingoLetter(gameData.currentBall)}</p>
-                      <p className="text-white text-2xl md:text-3xl font-black leading-none">{gameData.currentBall}</p>
+                      <p className="text-amber-900 text-xs font-black tracking-wider">{getBingoLetter(gameData.currentBall)}</p>
+                      <p className="text-white text-3xl md:text-4xl font-black leading-none drop-shadow-lg">{gameData.currentBall}</p>
                     </div>
-                  </div>
+                  </motion.div>
                   {gamePhase === 'IN_PROGRESS' && (
-                    <div className="absolute -top-1 -right-1">
+                    <div className="absolute -top-2 -right-2">
                       <CircularTimer interval={gameData.callInterval} elapsed={callElapsed} />
                     </div>
                   )}
@@ -439,44 +450,88 @@ export default function LiveGame({ gameId, onBack }: LiveGameProps) {
             )}
 
             {gameData.calledNumbers.length > 0 && (
-              <div className="flex gap-1.5 overflow-x-auto pb-2 px-1 scrollbar-hide">
-                {gameData.calledNumbers.slice(-10).map((num, i) => {
-                  const isLatest = i === gameData.calledNumbers.slice(-10).length - 1;
+              <div className="flex items-center justify-center gap-2">
+                {gameData.calledNumbers.slice(-5).map((num, i) => {
+                  const isLast = i === 4;
                   return (
                     <motion.div
-                      key={`${num}-${i}`}
-                      initial={isLatest ? { scale: 0 } : false}
-                      animate={{ scale: 1 }}
-                      className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold ${
-                        isLatest
-                          ? 'bg-amber-500/20 text-amber-400 border-2 border-amber-500/40'
-                          : 'bg-slate-800/80 text-slate-400 border border-slate-700/50'
+                      key={`${num}-${gameData.calledNumbers.length - 5 + i}`}
+                      initial={isLast ? { scale: 0, y: -20 } : false}
+                      animate={{ scale: 1, y: 0 }}
+                      transition={isLast ? { type: 'spring', stiffness: 500, damping: 20 } : undefined}
+                      className={`w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center text-xs font-bold border ${
+                        isLast
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-lg shadow-amber-500/20'
+                          : 'bg-slate-800/60 text-slate-400 border-slate-700/40'
                       }`}
                     >
-                      {num}
+                      {getBingoLetter(num)}{num}
                     </motion.div>
                   );
                 })}
               </div>
             )}
 
-            <div className={`grid gap-3 ${
-              myCards.length === 1 ? 'grid-cols-1' :
-              myCards.length === 2 ? 'grid-cols-2' :
-              'grid-cols-2'
-            }`}>
-              {myCards.map(card => (
-                <BingoCard
-                  key={card.id}
-                  card={card}
-                  calledNumbers={gameData.calledNumbers}
-                  onToggleMark={toggleMark}
-                  onAutoMark={handleAutoMark}
-                  onClaim={handleClaim}
-                  isWinning={winningCards.includes(card.id)}
-                  canClaim={winningCards.includes(card.id) && gamePhase === 'IN_PROGRESS'}
-                />
-              ))}
+            <div className="flex flex-col md:flex-row gap-4">
+              {gameData.calledNumbers.length > 0 && (() => {
+                const latestNum = gameData.calledNumbers[gameData.calledNumbers.length - 1];
+                return (
+                  <div className="hidden md:block bg-slate-900/80 rounded-xl border border-slate-700/50 p-2 shrink-0">
+                    <div className="grid grid-cols-5 gap-1">
+                      {(['B', 'I', 'N', 'G', 'O'] as const).map(letter => {
+                        const [min, max] = BINGO_RANGES[letter];
+                        const nums = Array.from({ length: max - min + 1 }, (_, i) => min + i);
+                        return (
+                          <div key={letter} className="flex flex-col items-center gap-px">
+                            <div className="w-full text-center py-0.5 rounded bg-indigo-600/80 text-white text-[9px] font-bold mb-0.5">
+                              {letter}
+                            </div>
+                            {nums.map(n => {
+                              const called = gameData.calledNumbers.includes(n);
+                              const latest = n === latestNum;
+                              return (
+                                <div
+                                  key={n}
+                                  className={`w-full aspect-square rounded-sm flex items-center justify-center text-[8px] font-bold transition-colors ${
+                                    latest
+                                      ? 'bg-amber-500/30 text-amber-300 ring-1 ring-amber-500/60'
+                                      : called
+                                      ? 'bg-indigo-500/20 text-indigo-300'
+                                      : 'bg-slate-800/40 text-slate-600'
+                                  }`}
+                                >
+                                  {n}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex-1 min-w-0">
+                <div className={`grid gap-3 ${
+                  myCards.length === 1 ? 'grid-cols-1' :
+                  myCards.length === 2 ? 'grid-cols-2' :
+                  'grid-cols-2'
+                }`}>
+                  {myCards.map(card => (
+                    <BingoCard
+                      key={card.id}
+                      card={card}
+                      calledNumbers={gameData.calledNumbers}
+                      onToggleMark={toggleMark}
+                      onAutoMark={handleAutoMark}
+                      onClaim={handleClaim}
+                      isWinning={winningCards.includes(card.id)}
+                      canClaim={winningCards.includes(card.id) && gamePhase === 'IN_PROGRESS'}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
 
             {winningCards.length > 0 && gamePhase === 'IN_PROGRESS' && (
@@ -542,32 +597,6 @@ export default function LiveGame({ gameId, onBack }: LiveGameProps) {
           </motion.div>
         )}
 
-        <div className="mt-6">
-          <h3 className="text-white font-semibold text-sm mb-2">Chat</h3>
-          <div className="bg-slate-900/60 rounded-xl border border-slate-700/50 max-h-40 overflow-y-auto p-3 space-y-2">
-            {chatMessages.map(msg => (
-              <div key={msg.id} className={`text-xs ${msg.type === 'SYSTEM' ? 'text-slate-500 italic' : ''}`}>
-                {msg.type === 'USER' && <span className="text-indigo-400 font-semibold">{msg.userName}: </span>}
-                <span className={msg.type === 'SYSTEM' ? '' : 'text-slate-300'}>{msg.message}</span>
-              </div>
-            ))}
-            <div ref={chatEndRef} />
-          </div>
-          {gamePhase !== 'ENDED' && (
-            <div className="flex gap-2 mt-2">
-              <input
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-                placeholder="Type a message..."
-                className="flex-1 px-3 py-2 bg-slate-800/80 border border-slate-600/50 rounded-lg text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
-              />
-              <button onClick={handleSendChat} className="p-2 bg-indigo-600/80 rounded-lg text-white hover:bg-indigo-500/80 transition-colors">
-                <Send className="size-4" />
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       {gamePhase !== 'WAITING' && gamePhase !== 'ENDED' && (

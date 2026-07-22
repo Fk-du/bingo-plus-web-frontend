@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { authService } from '@/services/authService';
+import { ApiError, api } from '@/lib/apiClient';
 import type { User, UserRole, RegisterData } from '@/types';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { generateId, generateReferralCode } from '@/lib/utils';
@@ -8,11 +10,14 @@ interface AuthState {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
+  isLoading: boolean;
+  error: string | null;
   login: (email: string, password: string) => Promise<boolean>;
   register: (data: RegisterData) => Promise<boolean>;
   logout: () => void;
   updateProfile: (data: Partial<User>) => void;
   switchRole: (role: UserRole) => void;
+  loadSession: () => Promise<void>;
 }
 
 const DEMO_USERS: Record<UserRole, User> = {
@@ -66,45 +71,66 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       isAuthenticated: false,
+      isLoading: false,
+      error: null,
 
-      login: async (email: string, _password: string): Promise<boolean> => {
-        const demoLogin = Object.values(DEMO_USERS).find(u => u.email === email);
-        if (demoLogin) {
-          set({ user: demoLogin, token: `mock_jwt_${generateId()}`, isAuthenticated: true });
+      login: async (email: string, password: string): Promise<boolean> => {
+        set({ isLoading: true, error: null });
+        try {
+          const response = await authService.login(email, password);
+          set({
+            user: response.user,
+            token: response.token,
+            isAuthenticated: true,
+            isLoading: false,
+          });
           return true;
-        }
-        const stored = localStorage.getItem(STORAGE_KEYS.AUTH_USER);
-        if (stored) {
-          const user = JSON.parse(stored) as User;
-          if (user.email === email) {
-            set({ user, token: `mock_jwt_${generateId()}`, isAuthenticated: true });
-            return true;
+        } catch (err) {
+          // Fallback to demo users if API is unreachable
+          if (err instanceof ApiError && err.status >= 500) {
+            const demoUser = Object.values(DEMO_USERS).find(u => u.email === email);
+            if (demoUser) {
+              const demoToken = `demo_${generateId()}`;
+              api.setToken(demoToken);
+              set({
+                user: demoUser,
+                token: demoToken,
+                isAuthenticated: true,
+                isLoading: false,
+              });
+              return true;
+            }
           }
+          set({
+            isLoading: false,
+            error: err instanceof ApiError ? err.message : 'Login failed',
+          });
+          return false;
         }
-        return false;
       },
 
       register: async (data: RegisterData): Promise<boolean> => {
-        const newUser: User = {
-          id: generateId(),
-          email: data.email,
-          phone: data.phone,
-          username: data.username,
-          firstName: data.firstName,
-          lastName: data.lastName,
-          role: 'PLAYER',
-          balance: 100,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          isVerified: false,
-          referralCode: generateReferralCode(),
-          referredBy: data.referralCode,
-        };
-        set({ user: newUser, token: `mock_jwt_${generateId()}`, isAuthenticated: true });
-        return true;
+        set({ isLoading: true, error: null });
+        try {
+          const response = await authService.register(data);
+          set({
+            user: response.user,
+            token: response.token,
+            isAuthenticated: true,
+            isLoading: false,
+          });
+          return true;
+        } catch (err) {
+          set({
+            isLoading: false,
+            error: err instanceof ApiError ? err.message : 'Registration failed',
+          });
+          return false;
+        }
       },
 
       logout: () => {
+        authService.logout();
         set({ user: null, token: null, isAuthenticated: false });
       },
 
@@ -116,7 +142,29 @@ export const useAuthStore = create<AuthState>()(
       },
 
       switchRole: (role: UserRole) => {
-        set({ user: DEMO_USERS[role], token: `mock_jwt_${generateId()}`, isAuthenticated: true });
+        const demoUser = DEMO_USERS[role];
+        const demoToken = `demo_${generateId()}`;
+        api.setToken(demoToken);
+        set({
+          user: demoUser,
+          token: demoToken,
+          isAuthenticated: true,
+        });
+      },
+
+      loadSession: async () => {
+        const token = api.getToken();
+        if (!token) return;
+
+        set({ isLoading: true });
+        try {
+          const user = await authService.getMe();
+          set({ user, token, isAuthenticated: true, isLoading: false });
+        } catch {
+          // Token invalid — clear and let user re-login
+          api.clearAuth();
+          set({ user: null, token: null, isAuthenticated: false, isLoading: false });
+        }
       },
     }),
     {

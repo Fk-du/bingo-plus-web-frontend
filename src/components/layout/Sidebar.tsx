@@ -31,27 +31,26 @@ interface NavItem {
 
 const NAV_ITEMS: Record<UserRole, NavItem[]> = {
   PLAYER: [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/wallet', label: 'Wallet', icon: Wallet },
-    { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
-    { to: '/referrals', label: 'Referrals', icon: UserPlus },
-    { to: '/profile', label: 'Profile', icon: UserCog },
+    { to: '/player', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/player/wallet', label: 'Wallet', icon: Wallet },
+    { to: '/player/transactions', label: 'Transactions', icon: ArrowLeftRight },
+    { to: '/player/referrals', label: 'Referrals', icon: UserPlus },
+    { to: '/player/profile', label: 'Profile', icon: UserCog },
   ],
   AGENT: [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/players', label: 'Players', icon: Users },
-    { to: '/coin-requests', label: 'Coin Requests', icon: Coins },
-    { to: '/games', label: 'Games', icon: Gamepad2 },
-    { to: '/profile', label: 'Profile', icon: UserCog },
+    { to: '/agent', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/agent/players', label: 'Players', icon: Users },
+    { to: '/agent/coin-requests', label: 'Coin Requests', icon: Coins },
+    { to: '/agent/games', label: 'Games', icon: Gamepad2 },
   ],
   SUPER_ADMIN: [
-    { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/agents', label: 'Agents', icon: Users },
-    { to: '/players', label: 'Players', icon: UserCog },
-    { to: '/games', label: 'Games', icon: Gamepad2 },
-    { to: '/rooms', label: 'Rooms', icon: ClipboardList },
-    { to: '/reports', label: 'Reports', icon: ArrowLeftRight },
-    { to: '/settings', label: 'Settings', icon: Settings },
+    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/admin/agents', label: 'Agents', icon: Users },
+    { to: '/admin/players', label: 'Players', icon: UserCog },
+    { to: '/admin/games', label: 'Games', icon: Gamepad2 },
+    { to: '/admin/rooms', label: 'Rooms', icon: ClipboardList },
+    { to: '/admin/reports', label: 'Reports', icon: ArrowLeftRight },
+    { to: '/admin/settings', label: 'Settings', icon: Settings },
   ],
 };
 
